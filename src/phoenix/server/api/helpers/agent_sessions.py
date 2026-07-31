@@ -1,11 +1,12 @@
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, NamedTuple, Optional
+from typing import NamedTuple, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from strawberry.relay import GlobalID
 from typing_extensions import assert_never
 
 from phoenix.db import models
+from phoenix.db.models import GenerativeModelSDK
 from phoenix.db.types.agent_session_config import AgentBuiltinProviderConfig
 from phoenix.db.types.model_provider import ModelProvider
 from phoenix.server.agents.exceptions import ProviderNotFoundError
@@ -15,9 +16,6 @@ from phoenix.server.agents.model_selection import (
     CustomProviderModelSelection,
 )
 from phoenix.server.api.types.node import from_global_id_with_expected_type
-
-if TYPE_CHECKING:
-    from phoenix.db.models import GenerativeModelSDK
 
 TURN_LOCK_STALENESS = timedelta(seconds=60)
 """How long after its last heartbeat a turn lock is considered abandoned."""
@@ -38,7 +36,7 @@ def is_turn_active(heartbeat_at: Optional[datetime], *, now: datetime) -> bool:
 
 
 def model_provider_from_generative_model_sdk(
-    sdk: "GenerativeModelSDK",
+    sdk: GenerativeModelSDK,
 ) -> ModelProvider:
     if sdk == "openai":
         return ModelProvider.OPENAI
