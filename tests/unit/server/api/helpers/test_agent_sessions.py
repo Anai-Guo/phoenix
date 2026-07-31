@@ -1,14 +1,17 @@
+import pytest
 from strawberry.relay import GlobalID
 
 from phoenix.db import models
 from phoenix.db.types.agent_session_config import AgentBuiltinProviderConfig
 from phoenix.db.types.model_provider import ModelProvider
+from phoenix.server.agents.exceptions import ProviderNotFoundError
 from phoenix.server.agents.model_selection import (
     BuiltInProviderModelSelection,
     CustomProviderModelSelection,
 )
 from phoenix.server.api.helpers.agent_sessions import (
     get_agent_session_model,
+    resolve_model_routing,
     stamp_session_model,
 )
 from phoenix.server.encryption import EncryptionService
@@ -46,7 +49,113 @@ async def _add_builtin_session(db: DbSessionFactory) -> int:
         return agent_session.id
 
 
+async def test_resolve_model_routing_maps_each_selection_variant(
+    db: DbSessionFactory,
+) -> None:
+    provider_id, provider_gid = await _add_custom_provider(db)
+
+    async with db() as session:
+        custom_routing = await resolve_model_routing(
+            session,
+            CustomProviderModelSelection(
+                provider_type="custom",
+                provider_id=provider_gid,
+                model_name="custom-model",
+            ),
+        )
+        assert custom_routing.model_provider is ModelProvider.OPENAI
+        assert custom_routing.model_name == "custom-model"
+        assert custom_routing.custom_provider_id == provider_id
+        assert custom_routing.builtin_provider is None
+
+        builtin_routing = await resolve_model_routing(
+            session,
+            BuiltInProviderModelSelection(
+                provider_type="builtin",
+                provider=ModelProvider.AZURE_OPENAI,
+                model_name="gpt-5.5",
+                openai_api_type="chat_completions",
+            ),
+        )
+        assert builtin_routing.model_provider is ModelProvider.AZURE_OPENAI
+        assert builtin_routing.model_name == "gpt-5.5"
+        assert builtin_routing.custom_provider_id is None
+        assert builtin_routing.builtin_provider == AgentBuiltinProviderConfig(
+            openai_api_type="chat_completions"
+        )
+
+
+async def test_resolve_model_routing_rejects_nonexistent_custom_provider(
+    db: DbSessionFactory,
+) -> None:
+    missing_gid = str(GlobalID(models.GenerativeModelCustomProvider.__name__, "999"))
+    async with db() as session:
+        with pytest.raises(ProviderNotFoundError):
+            await resolve_model_routing(
+                session,
+                CustomProviderModelSelection(
+                    provider_type="custom",
+                    provider_id=missing_gid,
+                    model_name="custom-model",
+                ),
+            )
+
+
 async def test_stamp_session_model_transitions_between_routing_modes(
+    db: DbSessionFactory,
+) -> None:
+    provider_id, provider_gid = await _add_custom_provider(db)
+    agent_session_id = await _add_builtin_session(db)
+
+    async with db() as session:
+        agent_session = await session.get(models.AgentSession, agent_session_id)
+        assert agent_session is not None
+        effective = await stamp_session_model(
+            session,
+            agent_session=agent_session,
+            model=CustomProviderModelSelection(
+                provider_type="custom",
+                provider_id=provider_gid,
+                model_name="custom-model",
+            ),
+        )
+        await session.flush()
+        assert agent_session.model_provider is ModelProvider.OPENAI
+        assert agent_session.model_name == "custom-model"
+        assert agent_session.custom_provider_id == provider_id
+        assert agent_session.builtin_provider is None
+        assert effective == CustomProviderModelSelection(
+            provider_type="custom",
+            provider_id=provider_gid,
+            model_name="custom-model",
+        )
+
+        effective = await stamp_session_model(
+            session,
+            agent_session=agent_session,
+            model=BuiltInProviderModelSelection(
+                provider_type="builtin",
+                provider=ModelProvider.AZURE_OPENAI,
+                model_name="gpt-5.5",
+                openai_api_type="chat_completions",
+            ),
+        )
+        await session.flush()
+        assert agent_session.model_provider.value == "AZURE_OPENAI"
+        assert agent_session.model_name == "gpt-5.5"
+        assert agent_session.custom_provider_id is None
+        assert agent_session.builtin_provider == AgentBuiltinProviderConfig(
+            openai_api_type="chat_completions"
+        )
+        assert effective == BuiltInProviderModelSelection(
+            provider_type="builtin",
+            provider=ModelProvider.AZURE_OPENAI,
+            model_name="gpt-5.5",
+            openai_api_type="chat_completions",
+        )
+
+
+async def test_stamp_session_model_falls_back_when_custom_provider_is_gone(
     db: DbSessionFactory,
 ) -> None:
     provider_id, provider_gid = await _add_custom_provider(db)
@@ -65,42 +174,15 @@ async def test_stamp_session_model_transitions_between_routing_modes(
             ),
         )
         await session.flush()
-        assert agent_session.model_provider is ModelProvider.OPENAI
-        assert agent_session.model_name == "custom-model"
-        assert agent_session.custom_provider_id == provider_id
-        assert agent_session.builtin_provider is None
-
-        await stamp_session_model(
-            session,
-            agent_session=agent_session,
-            model=BuiltInProviderModelSelection(
-                provider_type="builtin",
-                provider=ModelProvider.AZURE_OPENAI,
-                model_name="gpt-5.5",
-                openai_api_type="chat_completions",
-            ),
-        )
+        provider = await session.get(models.GenerativeModelCustomProvider, provider_id)
+        assert provider is not None
+        await session.delete(provider)
         await session.flush()
-        assert agent_session.model_provider.value == "AZURE_OPENAI"
-        assert agent_session.model_name == "gpt-5.5"
-        assert agent_session.custom_provider_id is None
-        assert agent_session.builtin_provider == AgentBuiltinProviderConfig(
-            openai_api_type="chat_completions"
-        )
+        await session.refresh(agent_session)
 
-
-async def test_stamp_custom_model_populates_a_pending_session_before_flush(
-    db: DbSessionFactory,
-) -> None:
-    provider_id, provider_gid = await _add_custom_provider(db)
-
-    async with db() as session:
-        agent_session = models.AgentSession(
-            project_name="assistant_agent",
-            title="Pending custom model",
-        )
-        session.add(agent_session)
-        await stamp_session_model(
+        # Re-stamping the stale custom selection is not an error: the session
+        # falls back to a built-in provider using its persisted columns.
+        effective = await stamp_session_model(
             session,
             agent_session=agent_session,
             model=CustomProviderModelSelection(
@@ -110,11 +192,12 @@ async def test_stamp_custom_model_populates_a_pending_session_before_flush(
             ),
         )
         await session.flush()
-
-        assert agent_session.model_provider is ModelProvider.OPENAI
-        assert agent_session.model_name == "custom-model"
-        assert agent_session.custom_provider_id == provider_id
-        assert agent_session.builtin_provider is None
+        assert agent_session.custom_provider_id is None
+        assert effective == BuiltInProviderModelSelection(
+            provider_type="builtin",
+            provider=ModelProvider.OPENAI,
+            model_name="custom-model",
+        )
 
 
 async def test_deleted_custom_provider_reads_as_builtin_fallback(
@@ -142,9 +225,7 @@ async def test_deleted_custom_provider_reads_as_builtin_fallback(
         await session.flush()
         await session.refresh(agent_session)
 
-        model, custom_provider_deleted = get_agent_session_model(agent_session)
-        assert custom_provider_deleted is True
-        assert model == BuiltInProviderModelSelection(
+        assert get_agent_session_model(agent_session) == BuiltInProviderModelSelection(
             provider_type="builtin",
             provider=ModelProvider.OPENAI,
             model_name="custom-model",

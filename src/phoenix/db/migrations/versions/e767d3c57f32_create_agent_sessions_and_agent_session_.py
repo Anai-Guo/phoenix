@@ -100,7 +100,7 @@ def upgrade() -> None:
             ),
             nullable=True,
         ),
-        sa.Column("builtin_provider", JSON_, nullable=True),
+        sa.Column("builtin_provider", JSON_, nullable=False),
         sa.Column("is_ephemeral", sa.Boolean, nullable=False),
         sa.Column("heartbeat_at", sa.TIMESTAMP(timezone=True), nullable=True),
         sa.Column(
@@ -117,8 +117,8 @@ def upgrade() -> None:
             onupdate=sa.func.now(),
         ),
         sa.CheckConstraint(
-            "NOT (custom_provider_id IS NOT NULL AND builtin_provider IS NOT NULL)",
-            name="valid_provider_routing",
+            "custom_provider_id IS NULL OR builtin_provider = '{}'",
+            name="at_most_one_provider_set",
         ),
         sqlite_autoincrement=True,
     )

@@ -1253,7 +1253,6 @@ describe("PXI app", () => {
           provider: "OPENAI",
           modelName: "gpt-5.4",
         } satisfies ModelSelection,
-        customProviderDeleted: false,
       };
     });
     const sessionClient: PxiSessionClient = {
@@ -1356,7 +1355,6 @@ describe("PXI app", () => {
         isActive: false,
         messages: [],
         model: persistedModel,
-        customProviderDeleted: false,
       }),
       compactSession: async () => {
         throw new Error("not used");

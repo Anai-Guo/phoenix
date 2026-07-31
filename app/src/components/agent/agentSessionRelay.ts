@@ -47,7 +47,6 @@ export const agentSessionQuery = graphql`
             modelName
           }
         }
-        customProviderDeleted
         messages
       }
     }

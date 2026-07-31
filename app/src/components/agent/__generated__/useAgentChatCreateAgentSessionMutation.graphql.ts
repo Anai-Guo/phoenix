@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<1bbc823914c8f113f986b298e44e7cf6>>
+ * @generated SignedSource<<aa1a7d79c947b38ec6c527c9dbc0b86f>>
  * @lightSyntaxTransform
  */
 
@@ -40,7 +40,6 @@ export type useAgentChatCreateAgentSessionMutation$data = {
   readonly createAgentSession: {
     readonly agentSession: {
       readonly createdAt: string;
-      readonly customProviderDeleted: boolean;
       readonly firstInput: string | null;
       readonly id: string;
       readonly isTemporary: boolean;
@@ -216,13 +215,6 @@ v13 = {
     }
   ],
   "storageKey": null
-},
-v14 = {
-  "alias": null,
-  "args": null,
-  "kind": "ScalarField",
-  "name": "customProviderDeleted",
-  "storageKey": null
 };
 return {
   "fragment": {
@@ -275,8 +267,7 @@ return {
                 ],
                 "storageKey": null
               },
-              (v13/*:: as any*/),
-              (v14/*:: as any*/)
+              (v13/*:: as any*/)
             ],
             "storageKey": null
           }
@@ -333,8 +324,7 @@ return {
                 ],
                 "storageKey": null
               },
-              (v13/*:: as any*/),
-              (v14/*:: as any*/)
+              (v13/*:: as any*/)
             ],
             "storageKey": null
           },
@@ -365,16 +355,16 @@ return {
     ]
   },
   "params": {
-    "cacheID": "bdddda43d79b4b896bc67a6767be02a2",
+    "cacheID": "b071fe952018f10dd3444c963d85c10e",
     "id": null,
     "metadata": {},
     "name": "useAgentChatCreateAgentSessionMutation",
     "operationKind": "mutation",
-    "text": "mutation useAgentChatCreateAgentSessionMutation(\n  $input: CreateAgentSessionInput!\n) {\n  createAgentSession(input: $input) {\n    agentSession {\n      id\n      title\n      ...EditAgentSessionTitleDialog_session\n      isTemporary: isEphemeral\n      createdAt\n      updatedAt\n      firstInput\n      latestOutput\n      user {\n        username\n        profilePictureUrl\n        id\n      }\n      model {\n        __typename\n        ... on AgentBuiltinProviderModelSelection {\n          provider\n          modelName\n          openaiApiType\n        }\n        ... on AgentCustomProviderModelSelection {\n          providerId\n          modelName\n        }\n      }\n      customProviderDeleted\n    }\n  }\n}\n\nfragment EditAgentSessionTitleDialog_session on AgentSession {\n  id\n  title\n}\n"
+    "text": "mutation useAgentChatCreateAgentSessionMutation(\n  $input: CreateAgentSessionInput!\n) {\n  createAgentSession(input: $input) {\n    agentSession {\n      id\n      title\n      ...EditAgentSessionTitleDialog_session\n      isTemporary: isEphemeral\n      createdAt\n      updatedAt\n      firstInput\n      latestOutput\n      user {\n        username\n        profilePictureUrl\n        id\n      }\n      model {\n        __typename\n        ... on AgentBuiltinProviderModelSelection {\n          provider\n          modelName\n          openaiApiType\n        }\n        ... on AgentCustomProviderModelSelection {\n          providerId\n          modelName\n        }\n      }\n    }\n  }\n}\n\nfragment EditAgentSessionTitleDialog_session on AgentSession {\n  id\n  title\n}\n"
   }
 };
 })();
 
-(node as any).hash = "6b8e864ea9d59c5c05d2ece3d73f229f";
+(node as any).hash = "6751d3d7d454887ea0d4fe2d148f6927";
 
 export default node;

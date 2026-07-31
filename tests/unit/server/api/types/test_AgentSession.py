@@ -187,7 +187,6 @@ async def test_agent_session_serializes_deleted_custom_provider_as_builtin_fallb
                     openaiApiType
                   }
                 }
-                customProviderDeleted
               }
             }
           }
@@ -204,7 +203,6 @@ async def test_agent_session_serializes_deleted_custom_provider_as_builtin_fallb
                 "modelName": "custom-model",
                 "openaiApiType": "RESPONSES",
             },
-            "customProviderDeleted": True,
         }
     }
 

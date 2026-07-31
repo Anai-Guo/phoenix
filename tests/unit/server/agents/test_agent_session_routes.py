@@ -158,7 +158,6 @@ class TestGetAgentSession:
             "modelName": "gpt-test",
             "openaiApiType": "responses",
         }
-        assert data["custom_provider_deleted"] is False
         assert [message["id"] for message in data["messages"]] == [
             _message_uuid("user-message"),
             _message_uuid("assistant-message"),

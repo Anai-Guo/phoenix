@@ -128,14 +128,7 @@ class AgentSession(Node):
     @strawberry.field(permission_classes=[CanAccessAgentSession])  # type: ignore
     async def model(self, info: Info[Context, None]) -> AgentModelSelection:
         record = await self._load_record(info)
-        model, _ = get_agent_session_model(record)
-        return to_gql_agent_model_selection(model)
-
-    @strawberry.field(permission_classes=[CanAccessAgentSession])  # type: ignore
-    async def custom_provider_deleted(self, info: Info[Context, None]) -> bool:
-        record = await self._load_record(info)
-        _, custom_provider_deleted = get_agent_session_model(record)
-        return custom_provider_deleted
+        return to_gql_agent_model_selection(get_agent_session_model(record))
 
     @strawberry.field(
         description="The persisted transcript as Vercel AI UIMessage JSON objects.",

@@ -113,7 +113,6 @@ export type PxiSessionSummary = {
 export type PxiSession = PxiSessionSummary & {
   messages: PxiMessage[];
   model: ModelSelection;
-  customProviderDeleted: boolean;
   /**
    * Whether another client currently holds the session's server-side lock.
    * Absent means no lock is held.

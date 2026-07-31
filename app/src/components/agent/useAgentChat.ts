@@ -183,7 +183,6 @@ const createAgentSessionMutation = graphql`
             modelName
           }
         }
-        customProviderDeleted
       }
     }
   }
@@ -247,7 +246,6 @@ const branchAgentSessionMutation = graphql`
             modelName
           }
         }
-        customProviderDeleted
       }
     }
   }
@@ -642,8 +640,7 @@ export function useAgentChat({
               availableBuiltinModels,
               customProviders,
               fallback: state.defaultModelConfig,
-            }),
-            agentSession.customProviderDeleted
+            })
           );
         }
         state.setSessionBusyElsewhere(persistedSessionId, false);
@@ -1156,8 +1153,7 @@ export function useAgentChat({
                   availableBuiltinModels,
                   customProviders,
                   fallback: state.defaultModelConfig,
-                }),
-                payload.agentSession.customProviderDeleted
+                })
               );
             }
             if (restoredInput) {

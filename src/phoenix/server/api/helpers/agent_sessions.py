@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import TYPE_CHECKING, NamedTuple, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from strawberry.relay import GlobalID
@@ -7,7 +7,7 @@ from typing_extensions import assert_never
 
 from phoenix.db import models
 from phoenix.db.types.agent_session_config import AgentBuiltinProviderConfig
-from phoenix.db.types.model_provider import model_provider_from_generative_model_sdk
+from phoenix.db.types.model_provider import ModelProvider
 from phoenix.server.agents.exceptions import ProviderNotFoundError
 from phoenix.server.agents.model_selection import (
     AgentModelSelection,
@@ -15,6 +15,9 @@ from phoenix.server.agents.model_selection import (
     CustomProviderModelSelection,
 )
 from phoenix.server.api.types.node import from_global_id_with_expected_type
+
+if TYPE_CHECKING:
+    from phoenix.db.models import GenerativeModelSDK
 
 TURN_LOCK_STALENESS = timedelta(seconds=60)
 """How long after its last heartbeat a turn lock is considered abandoned."""
@@ -34,16 +37,39 @@ def is_turn_active(heartbeat_at: Optional[datetime], *, now: datetime) -> bool:
     return heartbeat_at is not None and heartbeat_at >= now - TURN_LOCK_STALENESS
 
 
-async def stamp_session_model(
-    session: AsyncSession,
-    *,
-    agent_session: models.AgentSession,
-    model: AgentModelSelection,
-) -> None:
-    """Persist the model selected for a session.
+def model_provider_from_generative_model_sdk(
+    sdk: "GenerativeModelSDK",
+) -> ModelProvider:
+    if sdk == "openai":
+        return ModelProvider.OPENAI
+    if sdk == "azure_openai":
+        return ModelProvider.AZURE_OPENAI
+    if sdk == "anthropic":
+        return ModelProvider.ANTHROPIC
+    if sdk == "google_genai":
+        return ModelProvider.GOOGLE
+    if sdk == "aws_bedrock":
+        return ModelProvider.AWS
+    assert_never(sdk)
 
-    This is the sole writer for the four model-routing columns, ensuring each
-    transition is emitted as one UPDATE and always satisfies the routing CHECK.
+
+class AgentModelRouting(NamedTuple):
+    """Values for the four model-routing columns on ``agent_sessions``."""
+
+    model_provider: ModelProvider
+    model_name: str
+    custom_provider_id: Optional[int]
+    builtin_provider: Optional[AgentBuiltinProviderConfig]
+
+
+async def resolve_model_routing(
+    session: AsyncSession,
+    model: AgentModelSelection,
+) -> AgentModelRouting:
+    """Resolve a request's model selection into routing column values.
+
+    Raises ``ProviderNotFoundError`` when a custom selection references a
+    provider that does not exist.
     """
     if isinstance(model, CustomProviderModelSelection):
         try:
@@ -53,62 +79,85 @@ async def stamp_session_model(
             )
         except ValueError as exc:
             raise ProviderNotFoundError("Custom provider not found.") from exc
-        # A newly created AgentSession is already pending when this helper is
-        # called. The provider lookup must not autoflush that incomplete row
-        # before the four routing columns below are populated.
-        with session.no_autoflush:
-            provider = await session.get(models.GenerativeModelCustomProvider, provider_id)
+        provider = await session.get(models.GenerativeModelCustomProvider, provider_id)
         if provider is None:
             raise ProviderNotFoundError("Custom provider not found.")
-        agent_session.model_provider = model_provider_from_generative_model_sdk(provider.sdk)
-        agent_session.model_name = model.model_name
-        agent_session.custom_provider_id = provider.id
-        agent_session.builtin_provider = None
-        return
-    if isinstance(model, BuiltInProviderModelSelection):
-        agent_session.model_provider = model.provider
-        agent_session.model_name = model.model_name
-        agent_session.custom_provider_id = None
-        agent_session.builtin_provider = AgentBuiltinProviderConfig(
-            openai_api_type=model.openai_api_type
+        return AgentModelRouting(
+            model_provider=model_provider_from_generative_model_sdk(provider.sdk),
+            model_name=model.model_name,
+            custom_provider_id=provider.id,
+            builtin_provider=None,
         )
-        return
+    if isinstance(model, BuiltInProviderModelSelection):
+        return AgentModelRouting(
+            model_provider=model.provider,
+            model_name=model.model_name,
+            custom_provider_id=None,
+            builtin_provider=AgentBuiltinProviderConfig(
+                openai_api_type=model.openai_api_type,
+            ),
+        )
     assert_never(model)
+
+
+async def stamp_session_model(
+    session: AsyncSession,
+    *,
+    agent_session: models.AgentSession,
+    model: AgentModelSelection,
+) -> AgentModelSelection:
+    """Persist the model selected for an existing session and return the
+    selection actually in effect.
+
+    A custom selection whose provider no longer exists is not an error: the
+    session falls back to the built-in provider recorded in its
+    ``model_provider`` and ``model_name`` columns.
+    """
+    try:
+        routing = await resolve_model_routing(session, model)
+    except ProviderNotFoundError:
+        routing = AgentModelRouting(
+            model_provider=agent_session.model_provider,
+            model_name=agent_session.model_name,
+            custom_provider_id=None,
+            builtin_provider=AgentBuiltinProviderConfig(),
+        )
+    agent_session.model_provider = routing.model_provider
+    agent_session.model_name = routing.model_name
+    agent_session.custom_provider_id = routing.custom_provider_id
+    agent_session.builtin_provider = routing.builtin_provider
+    return get_agent_session_model(agent_session)
 
 
 def get_agent_session_model(
     agent_session: models.AgentSession,
-) -> tuple[AgentModelSelection, bool]:
-    """Return the persisted selection and whether its custom provider was deleted."""
+) -> AgentModelSelection:
+    """Return the model selection in effect for a session.
+
+    A session whose custom provider was deleted (``custom_provider_id`` was
+    set NULL by the foreign key) falls back to the built-in provider recorded
+    in its ``model_provider`` and ``model_name`` columns.
+    """
     if agent_session.builtin_provider is not None:
-        return (
-            BuiltInProviderModelSelection(
-                provider_type="builtin",
-                provider=agent_session.model_provider,
-                model_name=agent_session.model_name,
-                openai_api_type=agent_session.builtin_provider.openai_api_type,
-            ),
-            False,
-        )
-    if agent_session.custom_provider_id is not None:
-        return (
-            CustomProviderModelSelection(
-                provider_type="custom",
-                provider_id=str(
-                    GlobalID(
-                        models.GenerativeModelCustomProvider.__name__,
-                        str(agent_session.custom_provider_id),
-                    )
-                ),
-                model_name=agent_session.model_name,
-            ),
-            False,
-        )
-    return (
-        BuiltInProviderModelSelection(
+        return BuiltInProviderModelSelection(
             provider_type="builtin",
             provider=agent_session.model_provider,
             model_name=agent_session.model_name,
-        ),
-        True,
+            openai_api_type=agent_session.builtin_provider.openai_api_type,
+        )
+    if agent_session.custom_provider_id is not None:
+        return CustomProviderModelSelection(
+            provider_type="custom",
+            provider_id=str(
+                GlobalID(
+                    models.GenerativeModelCustomProvider.__name__,
+                    str(agent_session.custom_provider_id),
+                )
+            ),
+            model_name=agent_session.model_name,
+        )
+    return BuiltInProviderModelSelection(
+        provider_type="builtin",
+        provider=agent_session.model_provider,
+        model_name=agent_session.model_name,
     )

@@ -431,11 +431,7 @@ function AgentSessionTranscript({
             fallback: state.defaultModelConfig,
           })
         : state.defaultModelConfig;
-    state.setSessionModelConfig(
-      sessionId,
-      model,
-      agentSession.customProviderDeleted
-    );
+    state.setSessionModelConfig(sessionId, model);
   }, [agentSession, availableBuiltinModels, customProviders, sessionId, store]);
   useEffect(() => {
     if (!agentSession) {
@@ -470,9 +466,6 @@ function AgentChatController({
   shouldSyncOnMount: boolean;
 }) {
   const { menuValue, handleModelChange } = useAgentChatPanelState(sessionId);
-  const customProviderDeleted = useAgentContext(
-    (state) => state.customProviderDeletedBySessionId[sessionId] ?? false
-  );
   const {
     messages,
     sendMessage,
@@ -517,11 +510,6 @@ function AgentChatController({
       forkFromMessage={forkFromMessage}
       modelMenuValue={menuValue}
       onModelChange={handleModelChange}
-      modelFallbackNotice={
-        customProviderDeleted
-          ? "The custom provider saved for this session was deleted. Phoenix is using an available fallback model."
-          : null
-      }
       autoFocusInput
     >
       <ChatSessionUsage messages={messages} />

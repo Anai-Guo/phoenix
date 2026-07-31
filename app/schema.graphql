@@ -136,7 +136,6 @@ type AgentSession implements Node {
   """
   isActive: Boolean!
   model: AgentModelSelection!
-  customProviderDeleted: Boolean!
 
   """The persisted transcript as Vercel AI UIMessage JSON objects."""
   messages: JSON!

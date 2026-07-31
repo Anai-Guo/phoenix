@@ -1730,8 +1730,6 @@ export interface components {
             /** Is Ephemeral */
             is_ephemeral: boolean;
             model: components["schemas"]["AgentModelSelection"];
-            /** Custom Provider Deleted */
-            custom_provider_deleted: boolean;
             /**
              * Is Active
              * @description Whether a response is currently streaming on this session, i.e. its lock has a live (non-stale) heartbeat.

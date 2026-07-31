@@ -45,7 +45,6 @@ _CREATE_MUTATION = """
             openaiApiType
           }
         }
-        customProviderDeleted
         messages
       }
     }
@@ -78,7 +77,6 @@ _BRANCH_MUTATION = """
             openaiApiType
           }
         }
-        customProviderDeleted
         messages
       }
     }
@@ -404,7 +402,6 @@ async def test_branch_agent_session_copies_the_truncated_transcript(
         "modelName": "gpt-test",
         "openaiApiType": "RESPONSES",
     }
-    assert branch["customProviderDeleted"] is False
     branch_message_ids = [message["id"] for message in branch["messages"]]
     assert len(branch_message_ids) == 2
     assert all(UUID(message_id).version == 4 for message_id in branch_message_ids)
@@ -615,7 +612,6 @@ async def test_create_agent_session_creates_empty_owned_session(
         "modelName": "gpt-test",
         "openaiApiType": "RESPONSES",
     }
-    assert payload["customProviderDeleted"] is False
     assert payload["messages"] == []
     async with db() as session:
         agent_sessions = (await session.scalars(select(models.AgentSession))).all()

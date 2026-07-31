@@ -1928,7 +1928,6 @@ class AgentSessionData(TypedDict):
     updated_at: str
     is_ephemeral: bool
     model: Union[CustomProviderModelSelection, BuiltInProviderModelSelection]
-    custom_provider_deleted: bool
     is_active: bool
     messages: Sequence[PhoenixUIMessage]
 

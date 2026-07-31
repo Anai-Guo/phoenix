@@ -152,6 +152,7 @@ from phoenix.server.api.helpers.agent_sessions import (
     get_agent_session_model,
     get_otel_session_id,
     is_turn_active,
+    resolve_model_routing,
     stamp_session_model,
 )
 from phoenix.server.api.helpers.playground_registry import (
@@ -384,7 +385,6 @@ class AgentSessionSummary(V1RoutesBaseModel):
 
 class AgentSessionData(AgentSessionSummary):
     model: AgentModelSelection
-    custom_provider_deleted: bool
     is_active: bool = Field(
         description=(
             "Whether a response is currently streaming on this session, i.e. its "
@@ -1737,18 +1737,18 @@ def create_agents_router(
         phoenix_user = user if isinstance(user, PhoenixUser) else None
         try:
             async with request.app.state.db() as session:
+                routing = await resolve_model_routing(session, request_body.model)
                 agent_session = models.AgentSession(
                     user_id=int(phoenix_user.identity) if phoenix_user is not None else None,
                     title=title,
                     project_name=get_env_phoenix_agents_assistant_project_name(),
                     is_ephemeral=request_body.is_ephemeral,
+                    model_provider=routing.model_provider,
+                    model_name=routing.model_name,
+                    custom_provider_id=routing.custom_provider_id,
+                    builtin_provider=routing.builtin_provider,
                 )
                 session.add(agent_session)
-                await stamp_session_model(
-                    session,
-                    agent_session=agent_session,
-                    model=request_body.model,
-                )
                 await session.flush()
                 agent_session_rowid = agent_session.id
         except AgentError as exc:
@@ -1851,12 +1851,10 @@ def create_agents_router(
             raise HTTPException(status_code=404, detail="Agent session not found")
 
         summary = _to_agent_session_summary(agent_session)
-        model, custom_provider_deleted = get_agent_session_model(agent_session)
         return GetAgentSessionResponseBody(
             data=AgentSessionData(
                 **summary.model_dump(),
-                model=model,
-                custom_provider_deleted=custom_provider_deleted,
+                model=get_agent_session_model(agent_session),
                 is_active=is_turn_active(
                     agent_session.heartbeat_at,
                     now=datetime.now(timezone.utc),
@@ -2054,7 +2052,7 @@ def create_agents_router(
                     agent_session_rowid=agent_session.id,
                 ):
                     return JSONResponse({"code": "agent_session_busy"}, status_code=409)
-                await stamp_session_model(
+                session_model = await stamp_session_model(
                     session,
                     agent_session=agent_session,
                     model=body.model,
@@ -2111,7 +2109,7 @@ def create_agents_router(
                         agent_session_rowid=agent_session_rowid,
                     )
                 model = await build_model(
-                    body.model,
+                    session_model,
                     db=db_session_factory,
                     decrypt=request.app.state.decrypt,
                     tracer_provider=tracer_provider,

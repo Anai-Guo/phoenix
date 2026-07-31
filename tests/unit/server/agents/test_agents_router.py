@@ -49,6 +49,8 @@ from phoenix.db.types.data_stream_protocol import (
     TurnTraceContext,
     UIMessage,
 )
+from phoenix.db.types.model_provider import ModelProvider
+from phoenix.server.agents.model_selection import BuiltInProviderModelSelection
 from phoenix.server.agents.pydantic_ai import OpenInferenceModelWrapper
 from phoenix.server.agents.session_titles import MAX_AGENT_SESSION_TITLE_LENGTH
 from phoenix.server.agents.ui_message_stream import iter_chunks_with_error_parts
@@ -2240,6 +2242,54 @@ async def test_chat_stamps_the_selected_model_at_turn_start(
         assert agent_session.model_name == "claude-opus-4-6"
         assert agent_session.custom_provider_id is None
         assert agent_session.builtin_provider is not None
+
+
+async def test_chat_falls_back_to_builtin_provider_when_custom_provider_is_gone(
+    db: DbSessionFactory,
+    httpx_client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A turn that selects a deleted custom provider is not an error: the
+    session is stamped with the built-in provider recorded on its row and the
+    turn runs against that fallback."""
+    built_selections = []
+
+    async def _fake_build_model(selection: object, **kwargs: object) -> TestModel:
+        built_selections.append(selection)
+        return TestModel(call_tools=[])
+
+    monkeypatch.setattr(_BUILD_MODEL_PATCH_TARGET, _fake_build_model)
+    agent_session_id = await _create_agent_session_row(db)
+    deleted_provider_gid = str(GlobalID(models.GenerativeModelCustomProvider.__name__, "999"))
+    response = await httpx_client.post(
+        _chat_url(agent_session_id),
+        json=_chat_body(
+            "11111111-1111-4111-8111-111111111111",
+            _user_message("hello"),
+            model={
+                "providerType": "custom",
+                "providerId": deleted_provider_gid,
+                "modelName": "custom-model",
+            },
+        ),
+    )
+
+    assert response.status_code == 200
+    global_id = GlobalID.from_id(agent_session_id)
+    async with db() as session:
+        agent_session = await session.get(models.AgentSession, int(global_id.node_id))
+        assert agent_session is not None
+        assert agent_session.model_provider.value == "OPENAI"
+        assert agent_session.model_name == "gpt-test"
+        assert agent_session.custom_provider_id is None
+        assert agent_session.builtin_provider is not None
+    assert built_selections == [
+        BuiltInProviderModelSelection(
+            provider_type="builtin",
+            provider=ModelProvider.OPENAI,
+            model_name="gpt-test",
+        )
+    ]
 
 
 async def test_create_session_route_rejects_unknown_agents(

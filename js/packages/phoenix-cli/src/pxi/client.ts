@@ -152,7 +152,6 @@ export async function createAgentSession({
     isTemporary: temporary,
     messages: [],
     model,
-    customProviderDeleted: false,
   };
 }
 
@@ -224,7 +223,6 @@ export function createPxiSessionClient({
         isActive: (session as { is_active?: unknown }).is_active === true,
         messages: session.messages as PxiMessage[],
         model: session.model,
-        customProviderDeleted: session.custom_provider_deleted,
       };
     },
     async compactSession({ sessionId, model }) {

@@ -325,23 +325,23 @@ class _ModelProvider(TypeDecorator[ModelProvider]):
 
 class _AgentBuiltinProviderConfig(TypeDecorator[AgentBuiltinProviderConfig]):
     cache_ok = True
-    impl = NULLABLE_JSON_
+    impl = JSON_
 
     def process_bind_param(
         self,
         value: Optional[AgentBuiltinProviderConfig],
         _: Dialect,
-    ) -> Optional[dict[str, Any]]:
+    ) -> dict[str, Any]:
         if value is None:
-            return None
-        return value.model_dump(exclude_defaults=True)
+            return {}
+        return value.model_dump()
 
     def process_result_value(
         self,
         value: Optional[dict[str, Any]],
         _: Dialect,
     ) -> Optional[AgentBuiltinProviderConfig]:
-        if value is None:
+        if not value:
             return None
         return AgentBuiltinProviderConfig.model_validate(value)
 
@@ -3353,7 +3353,8 @@ class AgentSession(HasId):
     )
     builtin_provider: Mapped[Optional[AgentBuiltinProviderConfig]] = mapped_column(
         _AgentBuiltinProviderConfig,
-        nullable=True,
+        nullable=False,
+        default=None,
     )
     created_at: Mapped[datetime] = mapped_column(UtcTimeStamp, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -3378,8 +3379,8 @@ class AgentSession(HasId):
     )
     __table_args__ = (
         CheckConstraint(
-            "NOT (custom_provider_id IS NOT NULL AND builtin_provider IS NOT NULL)",
-            name="valid_provider_routing",
+            "custom_provider_id IS NULL OR builtin_provider = '{}'",
+            name="at_most_one_provider_set",
         ),
         Index(
             "ix_agent_sessions_user_id_updated_at",

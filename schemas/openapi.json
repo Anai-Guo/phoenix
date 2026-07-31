@@ -8472,10 +8472,6 @@
           "model": {
             "$ref": "#/components/schemas/AgentModelSelection"
           },
-          "custom_provider_deleted": {
-            "type": "boolean",
-            "title": "Custom Provider Deleted"
-          },
           "is_active": {
             "type": "boolean",
             "title": "Is Active",
@@ -8497,7 +8493,6 @@
           "updated_at",
           "is_ephemeral",
           "model",
-          "custom_provider_deleted",
           "is_active",
           "messages"
         ],

@@ -268,7 +268,6 @@ describe("PXI client", () => {
                 provider: "OPENAI",
                 modelName: "gpt-5.4",
               },
-              custom_provider_deleted: false,
               is_active: false,
               messages: [
                 {
@@ -310,7 +309,6 @@ describe("PXI client", () => {
       provider: "OPENAI",
       modelName: "gpt-5.4",
     });
-    expect(session.customProviderDeleted).toBe(false);
   });
 
   it("compacts a session on the server-agent compact route", async () => {

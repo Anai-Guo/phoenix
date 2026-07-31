@@ -6,6 +6,7 @@ import strawberry
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
+from strawberry import UNSET
 from strawberry.relay import GlobalID
 from strawberry.types import Info
 
@@ -13,6 +14,13 @@ from phoenix.config import get_env_phoenix_agents_assistant_project_name
 from phoenix.db import models
 from phoenix.db.types.data_stream_protocol import PhoenixUIMessage
 from phoenix.server.agents.exceptions import ProviderNotFoundError
+from phoenix.server.agents.model_selection import (
+    AgentModelSelection as AgentModelSelectionModel,
+)
+from phoenix.server.agents.model_selection import (
+    BuiltInProviderModelSelection,
+    CustomProviderModelSelection,
+)
 from phoenix.server.agents.session_titles import (
     truncate_agent_session_title,
     validate_agent_session_title,
@@ -26,10 +34,7 @@ from phoenix.server.api.auth import (
 )
 from phoenix.server.api.context import Context
 from phoenix.server.api.exceptions import BadRequest, NotFound
-from phoenix.server.api.helpers.agent_sessions import (
-    get_agent_session_model,
-    stamp_session_model,
-)
+from phoenix.server.api.helpers.agent_sessions import resolve_model_routing
 from phoenix.server.api.input_types.AgentModelSelectionInput import AgentModelSelectionInput
 from phoenix.server.api.queries import Query
 from phoenix.server.api.types.AgentSession import AgentSession, to_gql_agent_session
@@ -133,21 +138,21 @@ class AgentSessionMutationMixin:
         except ValueError as exc:
             raise BadRequest(str(exc)) from exc
         async with info.context.db() as session:
+            try:
+                routing = await resolve_model_routing(session, _to_model_selection(input.model))
+            except ProviderNotFoundError as exc:
+                raise NotFound(str(exc)) from exc
             agent_session = models.AgentSession(
                 user_id=info.context.user_id,
                 title=title,
                 project_name=get_env_phoenix_agents_assistant_project_name(),
                 is_ephemeral=input.is_ephemeral,
+                model_provider=routing.model_provider,
+                model_name=routing.model_name,
+                custom_provider_id=routing.custom_provider_id,
+                builtin_provider=routing.builtin_provider,
             )
             session.add(agent_session)
-            try:
-                await stamp_session_model(
-                    session,
-                    agent_session=agent_session,
-                    model=input.model.to_model_selection(),
-                )
-            except ProviderNotFoundError as exc:
-                raise NotFound(str(exc)) from exc
             await session.flush()
         return CreateAgentSessionMutationPayload(
             agent_session=to_gql_agent_session(agent_session),
@@ -246,14 +251,12 @@ class AgentSessionMutationMixin:
                 title=truncate_agent_session_title(source_session.title),
                 project_name=get_env_phoenix_agents_assistant_project_name(),
                 is_ephemeral=source_session.is_ephemeral,
+                model_provider=source_session.model_provider,
+                model_name=source_session.model_name,
+                custom_provider_id=source_session.custom_provider_id,
+                builtin_provider=source_session.builtin_provider,
             )
             session.add(branch_session)
-            source_model, _ = get_agent_session_model(source_session)
-            await stamp_session_model(
-                session,
-                agent_session=branch_session,
-                model=source_model,
-            )
             await session.flush()
             regenerated_message_rows = [
                 models.AgentSessionMessage(
@@ -333,6 +336,23 @@ class AgentSessionMutationMixin:
             deleted_agent_session_id=GlobalID(AgentSession.__name__, str(agent_session_id)),
             query=Query(),
         )
+
+
+def _to_model_selection(input: AgentModelSelectionInput) -> AgentModelSelectionModel:
+    if input.custom is not UNSET and input.custom is not None:
+        return CustomProviderModelSelection(
+            provider_type="custom",
+            provider_id=str(input.custom.provider_id),
+            model_name=input.custom.model_name,
+        )
+    if input.builtin is not UNSET and input.builtin is not None:
+        return BuiltInProviderModelSelection(
+            provider_type="builtin",
+            provider=input.builtin.provider,
+            model_name=input.builtin.model_name,
+            openai_api_type=input.builtin.openai_api_type.value,
+        )
+    raise ValueError("Exactly one model selection must be provided.")
 
 
 async def _load_owned_agent_session(

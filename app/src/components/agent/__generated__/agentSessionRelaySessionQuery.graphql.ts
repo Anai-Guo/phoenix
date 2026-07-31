@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<137ab0c7ed4170029e29754ebe1544c3>>
+ * @generated SignedSource<<7e9171ad32dd9ac611a82853d2bf5915>>
  * @lightSyntaxTransform
  */
 
@@ -17,7 +17,6 @@ export type agentSessionRelaySessionQuery$data = {
   readonly agentSession: {
     readonly __typename: "AgentSession";
     readonly createdAt: string;
-    readonly customProviderDeleted: boolean;
     readonly firstInput: string | null;
     readonly id: string;
     readonly isActive: boolean;
@@ -207,13 +206,6 @@ v15 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
-  "name": "customProviderDeleted",
-  "storageKey": null
-},
-v16 = {
-  "alias": null,
-  "args": null,
-  "kind": "ScalarField",
   "name": "messages",
   "storageKey": null
 };
@@ -258,8 +250,7 @@ return {
                 "storageKey": null
               },
               (v14/*:: as any*/),
-              (v15/*:: as any*/),
-              (v16/*:: as any*/)
+              (v15/*:: as any*/)
             ],
             "type": "AgentSession",
             "abstractKey": null
@@ -312,8 +303,7 @@ return {
                 "storageKey": null
               },
               (v14/*:: as any*/),
-              (v15/*:: as any*/),
-              (v16/*:: as any*/)
+              (v15/*:: as any*/)
             ],
             "type": "AgentSession",
             "abstractKey": null
@@ -324,16 +314,16 @@ return {
     ]
   },
   "params": {
-    "cacheID": "ff1c36953bb2c6246c51dd1e0b4ffce9",
+    "cacheID": "6b586d1e99e956dd17ea10a0c8b0c7ca",
     "id": null,
     "metadata": {},
     "name": "agentSessionRelaySessionQuery",
     "operationKind": "query",
-    "text": "query agentSessionRelaySessionQuery(\n  $id: ID!\n) {\n  agentSession: node(id: $id) {\n    __typename\n    ... on AgentSession {\n      id\n      title\n      isTemporary: isEphemeral\n      isActive\n      createdAt\n      updatedAt\n      firstInput\n      latestOutput\n      user {\n        username\n        profilePictureUrl\n        id\n      }\n      model {\n        __typename\n        ... on AgentBuiltinProviderModelSelection {\n          provider\n          modelName\n          openaiApiType\n        }\n        ... on AgentCustomProviderModelSelection {\n          providerId\n          modelName\n        }\n      }\n      customProviderDeleted\n      messages\n    }\n    id\n  }\n}\n"
+    "text": "query agentSessionRelaySessionQuery(\n  $id: ID!\n) {\n  agentSession: node(id: $id) {\n    __typename\n    ... on AgentSession {\n      id\n      title\n      isTemporary: isEphemeral\n      isActive\n      createdAt\n      updatedAt\n      firstInput\n      latestOutput\n      user {\n        username\n        profilePictureUrl\n        id\n      }\n      model {\n        __typename\n        ... on AgentBuiltinProviderModelSelection {\n          provider\n          modelName\n          openaiApiType\n        }\n        ... on AgentCustomProviderModelSelection {\n          providerId\n          modelName\n        }\n      }\n      messages\n    }\n    id\n  }\n}\n"
   }
 };
 })();
 
-(node as any).hash = "36f0e30469a00800044d30a62d7a8e5c";
+(node as any).hash = "4395e70c7f43bf934bef0f4263bbd2b2";
 
 export default node;
