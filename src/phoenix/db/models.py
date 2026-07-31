@@ -223,18 +223,6 @@ JSON_ = (
     )
 )
 
-NULLABLE_JSON_ = (
-    JSON(none_as_null=True)
-    .with_variant(
-        postgresql.JSONB(none_as_null=True),
-        "postgresql",
-    )
-    .with_variant(
-        JSONB(none_as_null=True),
-        "sqlite",
-    )
-)
-
 _Integer = Integer().with_variant(
     sa.BigInteger(),
     "postgresql",
