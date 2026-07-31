@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<f911423ffcf7bfc8b59fb172854cd0d5>>
+ * @generated SignedSource<<4708ccd83401f1c48723bec44901af09>>
  * @lightSyntaxTransform
  */
 
@@ -19,6 +19,7 @@ export type agentSessionRelaySessionQuery$data = {
     readonly id: string;
     readonly isActive: boolean;
     readonly isTemporary: boolean;
+    readonly lastMessageId: string | null;
     readonly latestOutput: string | null;
     readonly messages: any;
     readonly title: string;
@@ -134,6 +135,13 @@ v13 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
+  "name": "lastMessageId",
+  "storageKey": null
+},
+v14 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
   "name": "messages",
   "storageKey": null
 };
@@ -177,7 +185,8 @@ return {
                 ],
                 "storageKey": null
               },
-              (v13/*:: as any*/)
+              (v13/*:: as any*/),
+              (v14/*:: as any*/)
             ],
             "type": "AgentSession",
             "abstractKey": null
@@ -229,7 +238,8 @@ return {
                 ],
                 "storageKey": null
               },
-              (v13/*:: as any*/)
+              (v13/*:: as any*/),
+              (v14/*:: as any*/)
             ],
             "type": "AgentSession",
             "abstractKey": null
@@ -240,16 +250,16 @@ return {
     ]
   },
   "params": {
-    "cacheID": "d5db0cbad69bfa0a719d1e260e54a6b4",
+    "cacheID": "8066c23214b9d9dbb96473165eaa7adc",
     "id": null,
     "metadata": {},
     "name": "agentSessionRelaySessionQuery",
     "operationKind": "query",
-    "text": "query agentSessionRelaySessionQuery(\n  $id: ID!\n) {\n  agentSession: node(id: $id) {\n    __typename\n    ... on AgentSession {\n      id\n      title\n      isTemporary\n      isActive\n      createdAt\n      updatedAt\n      firstInput\n      latestOutput\n      user {\n        username\n        profilePictureUrl\n        id\n      }\n      messages\n    }\n    id\n  }\n}\n"
+    "text": "query agentSessionRelaySessionQuery(\n  $id: ID!\n) {\n  agentSession: node(id: $id) {\n    __typename\n    ... on AgentSession {\n      id\n      title\n      isTemporary\n      isActive\n      createdAt\n      updatedAt\n      firstInput\n      latestOutput\n      user {\n        username\n        profilePictureUrl\n        id\n      }\n      lastMessageId\n      messages\n    }\n    id\n  }\n}\n"
   }
 };
 })();
 
-(node as any).hash = "4c69ea26b4f6bd6062b44c40c90a3b3d";
+(node as any).hash = "80f24fdc34ec18837edd7ea1c5015cfb";
 
 export default node;
