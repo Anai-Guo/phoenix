@@ -28,7 +28,10 @@ import {
   type DraftEditorState,
 } from "./draftEditor";
 import { Markdown } from "./inkMarkdown";
-import { fetchRecommendedPxiModels } from "./preflight";
+import {
+  fetchRecommendedPxiModels,
+  resolveRestoredPxiModelSelection,
+} from "./preflight";
 import { formatTokenUsageLine, getLatestAssistantUsage } from "./tokenUsage";
 import {
   getToolProgressFromPart,
@@ -138,6 +141,7 @@ export type PxiAppProps = {
   }) => PxiChatClient;
   modelLoader?: () => Promise<ModelSelection[]>;
   sessionClient?: PxiSessionClient;
+  sessionModelResolver?: (model: ModelSelection) => Promise<ModelSelection>;
   initialMessages?: PxiMessage[];
 };
 
@@ -878,6 +882,7 @@ export function PxiApp({
   clientFactory,
   modelLoader,
   sessionClient,
+  sessionModelResolver,
   initialMessages = [],
 }: PxiAppProps) {
   const { exit } = useApp();
@@ -928,6 +933,16 @@ export function PxiApp({
     () => sessionClient ?? createPxiSessionClient({ config: options.config }),
     [options.config, sessionClient]
   );
+  const resolveSessionModel = useMemo(
+    () =>
+      sessionModelResolver ??
+      ((model: ModelSelection) =>
+        resolveRestoredPxiModelSelection({
+          options,
+          persistedModelSelection: model,
+        })),
+    [options, sessionModelResolver]
+  );
 
   // Keep the active session synchronized with turns completed by other
   // clients. Poll slowly during normal use and switch to the existing faster
@@ -944,7 +959,7 @@ export function PxiApp({
     const pollSession = () => {
       void serverSessionClient
         .getSession({ sessionId: activeSessionId })
-        .then((session) => {
+        .then(async (session) => {
           if (isStale) {
             return;
           }
@@ -952,7 +967,12 @@ export function PxiApp({
             setIsSessionBusy(true);
             return;
           }
+          const restoredModel = await resolveSessionModel(session.model);
+          if (isStale) {
+            return;
+          }
           setActiveSession(session);
+          setActiveModelSelection(restoredModel);
           setMessages(session.messages);
           setIsSessionBusy(false);
         })
@@ -972,6 +992,7 @@ export function PxiApp({
     activeSessionId,
     isSessionPollingPaused,
     isSessionBusy,
+    resolveSessionModel,
     serverSessionClient,
   ]);
 
@@ -1006,6 +1027,7 @@ export function PxiApp({
     modelRequestIdRef.current += 1;
     sessionRequestIdRef.current += 1;
     setActiveSession(null);
+    setActiveModelSelection(options.modelSelection);
     setIsDraftTemporary(temporary);
     setIsSessionBusy(false);
     setShowStaleRefreshNotice(false);
@@ -1170,9 +1192,12 @@ export function PxiApp({
     );
     void serverSessionClient
       .getSession({ sessionId: selectedSession.id })
-      .then((session) => {
+      .then(async (session) => {
+        if (sessionRequestIdRef.current !== requestId) return;
+        const restoredModel = await resolveSessionModel(session.model);
         if (sessionRequestIdRef.current !== requestId) return;
         setActiveSession(session);
+        setActiveModelSelection(restoredModel);
         setIsDraftTemporary(session.isTemporary);
         // Another client's turn may already hold the restored session's lock;
         // enter the busy state so the poll refreshes the transcript when it
@@ -1361,6 +1386,7 @@ export function PxiApp({
       if (!activeSession && (sessionClient || !resolvedClient)) {
         const session = await serverSessionClient.createSession({
           temporary: isDraftTemporary,
+          model: activeModelSelection,
         });
         setActiveSession(session);
         if (!resolvedClient) {
@@ -1441,10 +1467,13 @@ export function PxiApp({
           const requestId = sessionRequestIdRef.current;
           void serverSessionClient
             .getSession({ sessionId: staleSessionId })
-            .then((session) => {
+            .then(async (session) => {
               // A session switch or /new superseded this refresh.
               if (sessionRequestIdRef.current !== requestId) return;
+              const restoredModel = await resolveSessionModel(session.model);
+              if (sessionRequestIdRef.current !== requestId) return;
               setActiveSession(session);
+              setActiveModelSelection(restoredModel);
               setMessages(session.messages);
               setShowStaleRefreshNotice(true);
               if (session.isActive === true) {
